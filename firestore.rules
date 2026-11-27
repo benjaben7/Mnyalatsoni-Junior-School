@@ -1,0 +1,313 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'benjaminjuma082@gmail.com';
+    }
+
+    function schoolConfigExists() {
+      return exists(/databases/$(database)/documents/schoolConfig/mnyalatsoni_junior);
+    }
+
+    function schoolConfigData() {
+      return get(/databases/$(database)/documents/schoolConfig/mnyalatsoni_junior).data;
+    }
+
+    function isSecondaryAdmin() {
+      return isVerifiedUser()
+        && schoolConfigExists()
+        && ('secondaryAdminEmail' in schoolConfigData())
+        && schoolConfigData().secondaryAdminEmail is string
+        && schoolConfigData().secondaryAdminEmail.size() > 0
+        && schoolConfigData().secondaryAdminEmail == request.auth.token.email;
+    }
+
+    function isDelegatedAdmin() {
+      return isVerifiedUser()
+        && schoolConfigExists()
+        && ('delegatedAdminEmails' in schoolConfigData())
+        && schoolConfigData().delegatedAdminEmails is list
+        && request.auth.token.email in schoolConfigData().delegatedAdminEmails;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || isSecondaryAdmin() || isDelegatedAdmin();
+    }
+
+    function isExamManager() {
+      return isAdmin() || (
+        isVerifiedUser()
+        && schoolConfigExists()
+        && ('examManagerEmails' in schoolConfigData())
+        && schoolConfigData().examManagerEmails is list
+        && request.auth.token.email in schoolConfigData().examManagerEmails
+      );
+    }
+
+    function isExamOpenForScores(examId) {
+      return exists(/databases/$(database)/documents/exams/$(examId))
+        && (
+          !('status' in get(/databases/$(database)/documents/exams/$(examId)).data)
+          || get(/databases/$(database)/documents/exams/$(examId)).data.status == 'open'
+        );
+    }
+
+    function hasResourceAccess(data) {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'benjaminjuma082@gmail.com' ||
+        data.adminEmail == request.auth.token.email ||
+        (data.staffEmails is list && data.staffEmails.size() <= 50 && request.auth.token.email in data.staffEmails)
+      );
+    }
+
+    function isValidStaffEmailList(listVal) {
+      return listVal is list && listVal.size() <= 50 && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 120));
+    }
+
+    function isValidDelegatedList(listVal) {
+      return listVal is list && listVal.size() <= 10 && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 120));
+    }
+
+    function isValidMark(val) {
+      return val == null || ((val is int || val is float) && val >= 0 && val <= 100);
+    }
+
+    function isValidSchoolConfig(data) {
+      return data.keys().hasAll(['name', 'academicYear', 'gradingBands', 'adminEmail', 'staffEmails', 'seeded', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'address', 'email', 'phone', 'motto', 'logoUrl', 'primaryLogoUrl', 'hasDeletePassword', 'deletePasswordSalt', 'deletePasswordHash', 'academicYear', 'termClosingDate', 'nextOpeningDate', 'hoiName', 'primaryGrades', 'gradeSubjects', 'reportExamCount', 'gradingBands', 'primaryGradingBands', 'adminEmail', 'secondaryAdminEmail', 'delegatedAdminEmails', 'examManagerEmails', 'staffEmails', 'seeded', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('address' in data) || (data.address is string && data.address.size() <= 160))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('motto' in data) || (data.motto is string && data.motto.size() <= 120))
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 250000))
+        && (!('primaryLogoUrl' in data) || (data.primaryLogoUrl is string && data.primaryLogoUrl.size() <= 250000))
+        && (!('hasDeletePassword' in data) || data.hasDeletePassword is bool)
+        && (!('deletePasswordSalt' in data) || (data.deletePasswordSalt is string && data.deletePasswordSalt.size() <= 64))
+        && (!('deletePasswordHash' in data) || (data.deletePasswordHash is string && data.deletePasswordHash.size() <= 128))
+        && data.academicYear is int && data.academicYear >= 2020 && data.academicYear <= 2100
+        && (!('termClosingDate' in data) || (data.termClosingDate is string && data.termClosingDate.size() <= 40))
+        && (!('nextOpeningDate' in data) || (data.nextOpeningDate is string && data.nextOpeningDate.size() <= 40))
+        && (!('hoiName' in data) || (data.hoiName is string && data.hoiName.size() <= 100))
+        && (!('primaryGrades' in data) || (data.primaryGrades is list && data.primaryGrades.size() <= 6 && (data.primaryGrades.size() == 0 || (data.primaryGrades[0] is string && data.primaryGrades[0].size() <= 20))))
+        && (!('gradeSubjects' in data) || (data.gradeSubjects is map && data.gradeSubjects.size() <= 10))
+        && (!('reportExamCount' in data) || (data.reportExamCount is int && data.reportExamCount >= 1 && data.reportExamCount <= 3))
+        && data.gradingBands is list && data.gradingBands.size() == 8 && data.gradingBands[0] is map
+        && (!('primaryGradingBands' in data) || (data.primaryGradingBands is list && data.primaryGradingBands.size() == 4 && data.primaryGradingBands[0] is map))
+        && data.adminEmail == 'benjaminjuma082@gmail.com'
+        && (!('secondaryAdminEmail' in data) || (data.secondaryAdminEmail is string && data.secondaryAdminEmail.size() <= 120))
+        && (!('delegatedAdminEmails' in data) || isValidDelegatedList(data.delegatedAdminEmails))
+        && (!('examManagerEmails' in data) || isValidDelegatedList(data.examManagerEmails))
+        && isValidStaffEmailList(data.staffEmails)
+        && data.seeded is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLearner(data) {
+      return data.keys().hasAll(['name', 'grade', 'gender', 'residence', 'status', 'adminEmail', 'staffEmails', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'grade', 'gender', 'assessmentNo', 'parentPhone', 'residence', 'status', 'adminEmail', 'staffEmails', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 40
+        && data.gender in ['Male', 'Female', 'Unspecified']
+        && (!('assessmentNo' in data) || (data.assessmentNo is string && data.assessmentNo.size() <= 40))
+        && (!('parentPhone' in data) || (data.parentPhone is string && data.parentPhone.size() <= 30))
+        && data.residence in ['Boarder', 'Day']
+        && data.status in ['active', 'inactive', 'dismissed', 'graduated', 'archived']
+        && data.adminEmail == 'benjaminjuma082@gmail.com'
+        && isValidStaffEmailList(data.staffEmails)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExam(data) {
+      return data.keys().hasAll(['name', 'term', 'year', 'order', 'grades', 'adminEmail', 'staffEmails', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'term', 'year', 'order', 'closingDate', 'nextOpeningDate', 'deadline', 'status', 'publishedAt', 'publishedBy', 'section', 'grades', 'adminEmail', 'staffEmails', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.term in ['Term 1', 'Term 2', 'Term 3']
+        && data.year is int && data.year >= 2020 && data.year <= 2100
+        && (data.order is int || data.order is float) && data.order >= 0 && data.order <= 1000
+        && (!('closingDate' in data) || (data.closingDate is string && data.closingDate.size() <= 40))
+        && (!('nextOpeningDate' in data) || (data.nextOpeningDate is string && data.nextOpeningDate.size() <= 40))
+        && (!('deadline' in data) || (data.deadline is string && data.deadline.size() <= 40))
+        && (!('status' in data) || data.status in ['open', 'published', 'locked'])
+        && (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 40))
+        && (!('publishedBy' in data) || (data.publishedBy is string && data.publishedBy.size() <= 120))
+        && (!('section' in data) || data.section in ['junior', 'primary', 'all'])
+        && data.grades is list && data.grades.size() >= 1 && data.grades.size() <= 15 && data.grades[0] is string && data.grades[0].size() <= 40
+        && data.adminEmail == 'benjaminjuma082@gmail.com'
+        && isValidStaffEmailList(data.staffEmails)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScore(data) {
+      return data.keys().hasAll(['learnerId', 'examId', 'gradeAtExam', 'adminEmail', 'staffEmails', 'updatedAt'])
+        && data.keys().hasOnly(['learnerId', 'examId', 'gradeAtExam', 'eng', 'kis', 'mat', 'intSci', 'soc', 'agri', 'preTech', 'arts', 'cre', 'ire', 'kusoma', 'reading', 'env', 'sciTech', 'customScores', 'adminEmail', 'staffEmails', 'updatedAt'])
+        && isValidId(data.learnerId)
+        && isValidId(data.examId)
+        && data.gradeAtExam is string && data.gradeAtExam.size() >= 1 && data.gradeAtExam.size() <= 40
+        && (!('eng' in data) || isValidMark(data.eng))
+        && (!('kis' in data) || isValidMark(data.kis))
+        && (!('mat' in data) || isValidMark(data.mat))
+        && (!('intSci' in data) || isValidMark(data.intSci))
+        && (!('soc' in data) || isValidMark(data.soc))
+        && (!('agri' in data) || isValidMark(data.agri))
+        && (!('preTech' in data) || isValidMark(data.preTech))
+        && (!('arts' in data) || isValidMark(data.arts))
+        && (!('cre' in data) || isValidMark(data.cre))
+        && (!('ire' in data) || isValidMark(data.ire))
+        && (!('kusoma' in data) || isValidMark(data.kusoma))
+        && (!('reading' in data) || isValidMark(data.reading))
+        && (!('env' in data) || isValidMark(data.env))
+        && (!('sciTech' in data) || isValidMark(data.sciTech))
+        && (!('customScores' in data) || (data.customScores is map && data.customScores.size() <= 15))
+        && data.adminEmail == 'benjaminjuma082@gmail.com'
+        && isValidStaffEmailList(data.staffEmails)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeacher(data) {
+      return data.keys().hasAll(['name', 'role', 'subjectAssignments', 'adminEmail', 'staffEmails', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'email', 'phone', 'tscNo', 'role', 'assignedClassGrade', 'subjectAssignments', 'hasPassword', 'passwordSalt', 'passwordHash', 'revoked', 'canResetPassword', 'permissions', 'adminEmail', 'staffEmails', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('tscNo' in data) || (data.tscNo is string && data.tscNo.size() <= 30))
+        && data.role in ['HOI', 'Class Teacher', 'Subject Teacher', 'Administrator']
+        && (!('assignedClassGrade' in data) || (data.assignedClassGrade is string && data.assignedClassGrade.size() <= 40))
+        && data.subjectAssignments is list && data.subjectAssignments.size() <= 100 && (data.subjectAssignments.size() == 0 || (data.subjectAssignments[0] is string && data.subjectAssignments[0].size() <= 100))
+        && (!('hasPassword' in data) || data.hasPassword is bool)
+        && (!('passwordSalt' in data) || (data.passwordSalt is string && data.passwordSalt.size() <= 64))
+        && (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 128))
+        && (!('revoked' in data) || data.revoked is bool)
+        && (!('canResetPassword' in data) || data.canResetPassword is bool)
+        && (!('permissions' in data) || (data.permissions is map && data.permissions.size() <= 15))
+        && data.adminEmail == 'benjaminjuma082@gmail.com'
+        && isValidStaffEmailList(data.staffEmails)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /schoolConfig/{configId} {
+      allow get: if isValidId(configId) && hasResourceAccess(existing());
+      allow list: if hasResourceAccess(existing());
+      allow create: if isValidId(configId) && isBootstrappedAdmin() && isValidSchoolConfig(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && isValidSchoolConfig(incoming()) && hasResourceAccess(existing())
+        && incoming().adminEmail == existing().adminEmail
+        && incoming().updatedAt == request.time
+        && (
+          ((isBootstrappedAdmin() || isSecondaryAdmin()) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'email', 'phone', 'motto', 'logoUrl', 'primaryLogoUrl', 'hasDeletePassword', 'deletePasswordSalt', 'deletePasswordHash', 'academicYear', 'termClosingDate', 'nextOpeningDate', 'hoiName', 'primaryGrades', 'gradeSubjects', 'reportExamCount', 'gradingBands', 'primaryGradingBands', 'secondaryAdminEmail', 'delegatedAdminEmails', 'examManagerEmails', 'staffEmails', 'seeded', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'email', 'phone', 'motto', 'logoUrl', 'primaryLogoUrl', 'hasDeletePassword', 'deletePasswordSalt', 'deletePasswordHash', 'academicYear', 'termClosingDate', 'nextOpeningDate', 'hoiName', 'primaryGrades', 'gradeSubjects', 'reportExamCount', 'gradingBands', 'primaryGradingBands', 'staffEmails', 'updatedAt'])) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['termClosingDate', 'nextOpeningDate', 'hoiName', 'primaryGrades', 'gradeSubjects', 'reportExamCount', 'gradingBands', 'primaryGradingBands', 'updatedAt'])
+        );
+      allow delete: if isValidId(configId) && isBootstrappedAdmin();
+    }
+
+    match /learners/{learnerId} {
+      allow get: if isValidId(learnerId) && hasResourceAccess(existing());
+      allow list: if hasResourceAccess(existing());
+      allow create: if isValidId(learnerId) && hasResourceAccess(incoming()) && isValidLearner(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(learnerId) && isValidLearner(incoming()) && hasResourceAccess(existing())
+        && incoming().adminEmail == existing().adminEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'grade', 'gender', 'assessmentNo', 'parentPhone', 'residence', 'status', 'staffEmails', 'updatedAt'])) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'grade', 'gender', 'assessmentNo', 'parentPhone', 'residence', 'status', 'updatedAt'])
+        );
+      allow delete: if isValidId(learnerId) && isAdmin();
+    }
+
+    match /exams/{examId} {
+      allow get: if isValidId(examId) && hasResourceAccess(existing());
+      allow list: if hasResourceAccess(existing());
+      allow create: if isValidId(examId) && isExamManager() && hasResourceAccess(incoming()) && isValidExam(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(examId) && isExamManager() && isValidExam(incoming()) && hasResourceAccess(existing())
+        && incoming().adminEmail == existing().adminEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'term', 'year', 'order', 'closingDate', 'nextOpeningDate', 'deadline', 'status', 'publishedAt', 'publishedBy', 'section', 'grades', 'staffEmails', 'updatedAt']);
+      allow delete: if isValidId(examId) && isExamManager();
+    }
+
+    match /scores/{scoreId} {
+      allow get: if isValidId(scoreId) && hasResourceAccess(existing());
+      allow list: if hasResourceAccess(existing());
+      allow create: if isValidId(scoreId) && hasResourceAccess(incoming()) && isValidScore(incoming())
+        && incoming().updatedAt == request.time
+        && (isExamManager() || isExamOpenForScores(incoming().examId));
+      allow update: if isValidId(scoreId) && isValidScore(incoming()) && hasResourceAccess(existing())
+        && incoming().adminEmail == existing().adminEmail
+        && incoming().learnerId == existing().learnerId
+        && incoming().examId == existing().examId
+        && incoming().updatedAt == request.time
+        && (isExamManager() || isExamOpenForScores(existing().examId))
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['gradeAtExam', 'eng', 'kis', 'mat', 'intSci', 'soc', 'agri', 'preTech', 'arts', 'cre', 'ire', 'kusoma', 'reading', 'env', 'sciTech', 'customScores', 'staffEmails', 'updatedAt'])) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['gradeAtExam', 'eng', 'kis', 'mat', 'intSci', 'soc', 'agri', 'preTech', 'arts', 'cre', 'ire', 'kusoma', 'reading', 'env', 'sciTech', 'customScores', 'staffEmails', 'updatedAt'])
+        );
+      allow delete: if isValidId(scoreId) && isAdmin();
+    }
+
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId) && hasResourceAccess(existing());
+      allow list: if hasResourceAccess(existing());
+      allow create: if isValidId(teacherId) && isAdmin() && isValidTeacher(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(teacherId) && isValidTeacher(incoming()) && (
+        (
+          isAdmin()
+          && incoming().adminEmail == existing().adminEmail
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'tscNo', 'role', 'assignedClassGrade', 'subjectAssignments', 'hasPassword', 'passwordSalt', 'passwordHash', 'revoked', 'canResetPassword', 'permissions', 'staffEmails', 'updatedAt'])
+        ) || (
+          hasResourceAccess(existing())
+          && incoming().adminEmail == existing().adminEmail
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (!('revoked' in existing()) || existing().revoked == false)
+          && (!('canResetPassword' in existing()) || existing().canResetPassword == true)
+          && (!('email' in existing()) || existing().email == '' || existing().email == request.auth.token.email)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['hasPassword', 'passwordSalt', 'passwordHash', 'updatedAt'])
+          && incoming().hasPassword == true
+          && incoming().passwordSalt is string && incoming().passwordSalt.size() >= 16
+          && incoming().passwordHash is string && incoming().passwordHash.size() == 64
+        )
+      );
+      allow delete: if isValidId(teacherId) && isAdmin();
+    }
+
+    // Health check test document
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+  }
+}

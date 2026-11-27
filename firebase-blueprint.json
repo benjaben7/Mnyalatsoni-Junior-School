@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "SchoolConfig": {
+      "title": "School Configuration",
+      "description": "School profile, logo, secondary admin, delegated managers, primary grades, per-grade subject configuration, grading bands, term dates, HOI, and authorized staff emails.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "motto": { "type": "string", "maxLength": 120 },
+        "logoUrl": { "type": "string", "maxLength": 250000 },
+        "primaryLogoUrl": { "type": "string", "maxLength": 250000 },
+        "hasDeletePassword": { "type": "boolean" },
+        "deletePasswordSalt": { "type": "string", "maxLength": 64 },
+        "deletePasswordHash": { "type": "string", "maxLength": 128 },
+        "academicYear": { "type": "number" },
+        "termClosingDate": { "type": "string", "maxLength": 40 },
+        "nextOpeningDate": { "type": "string", "maxLength": 40 },
+        "hoiName": { "type": "string", "maxLength": 100 },
+        "primaryGrades": { "type": "array" },
+        "gradeSubjects": { "type": "object" },
+        "reportExamCount": { "type": "number" },
+        "gradingBands": { "type": "array" },
+        "primaryGradingBands": { "type": "array" },
+        "adminEmail": { "type": "string", "maxLength": 120 },
+        "secondaryAdminEmail": { "type": "string", "maxLength": 120 },
+        "delegatedAdminEmails": { "type": "array" },
+        "examManagerEmails": { "type": "array" },
+        "staffEmails": { "type": "array" },
+        "seeded": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "academicYear", "gradingBands", "adminEmail", "staffEmails", "seeded", "updatedAt"]
+    },
+    "Learner": {
+      "title": "Learner",
+      "description": "Enrolled learner record across Primary and Junior School grades.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "grade": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Unspecified"] },
+        "assessmentNo": { "type": "string", "maxLength": 40 },
+        "parentPhone": { "type": "string", "maxLength": 30 },
+        "residence": { "type": "string", "enum": ["Boarder", "Day"] },
+        "status": { "type": "string", "enum": ["active", "inactive", "dismissed", "graduated", "archived"] },
+        "adminEmail": { "type": "string", "maxLength": 120 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "grade", "gender", "residence", "status", "adminEmail", "staffEmails", "createdAt", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Assessment exam definition with term, year, sequence order, section scope, submission deadline, publishing status, and term dates.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "term": { "type": "string", "enum": ["Term 1", "Term 2", "Term 3"] },
+        "year": { "type": "number" },
+        "order": { "type": "number" },
+        "closingDate": { "type": "string", "maxLength": 40 },
+        "nextOpeningDate": { "type": "string", "maxLength": 40 },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["open", "published", "locked"] },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "publishedBy": { "type": "string", "maxLength": 120 },
+        "submissions": { "type": "object" },
+        "section": { "type": "string", "enum": ["junior", "primary", "all"] },
+        "grades": { "type": "array" },
+        "adminEmail": { "type": "string", "maxLength": 120 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "term", "year", "order", "grades", "adminEmail", "staffEmails", "createdAt", "updatedAt"]
+    },
+    "ScoreRecord": {
+      "title": "Score Record",
+      "description": "Subject marks (compulsory, optional, and combined learning areas) for one learner in one exam.",
+      "type": "object",
+      "properties": {
+        "learnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gradeAtExam": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "eng": { "type": "number" },
+        "kis": { "type": "number" },
+        "mat": { "type": "number" },
+        "intSci": { "type": "number" },
+        "soc": { "type": "number" },
+        "agri": { "type": "number" },
+        "preTech": { "type": "number" },
+        "arts": { "type": "number" },
+        "cre": { "type": "number" },
+        "ire": { "type": "number" },
+        "kusoma": { "type": "number" },
+        "reading": { "type": "number" },
+        "env": { "type": "number" },
+        "sciTech": { "type": "number" },
+        "customScores": { "type": "object" },
+        "adminEmail": { "type": "string", "maxLength": 120 },
+        "staffEmails": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["learnerId", "examId", "gradeAtExam", "adminEmail", "staffEmails", "updatedAt"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "School staff member with role, secret passcode hash, delegated section permissions, class teacher assignment, and subject assignments across grades.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "tscNo": { "type": "string", "maxLength": 30 },
+        "role": { "type": "string", "enum": ["HOI", "Class Teacher", "Subject Teacher", "Administrator"] },
+        "assignedClassGrade": { "type": "string", "maxLength": 40 },
+        "subjectAssignments": { "type": "array" },
+        "hasPassword": { "type": "boolean" },
+        "passwordSalt": { "type": "string", "maxLength": 64 },
+        "passwordHash": { "type": "string", "maxLength": 128 },
+        "revoked": { "type": "boolean" },
+        "canResetPassword": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "adminEmail": { "type": "string", "maxLength": 120 },
+        "staffEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "subjectAssignments", "adminEmail", "staffEmails", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/schoolConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SchoolConfig" },
+      "description": "School-wide configuration, secondary admin, delegated roles, logo, primary grades, per-grade subjects, KJSEA grading bands, HOI, and authorized staff."
+    },
+    "/learners/{learnerId}": {
+      "schema": { "$ref": "#/entities/Learner" },
+      "description": "Learner directory across Primary Grades 1-6, Junior School Grades 7-9, and graduated cohorts."
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Ordered examination definitions, deadlines, publishing state, and term closing/opening dates."
+    },
+    "/scores/{scoreId}": {
+      "schema": { "$ref": "#/entities/ScoreRecord" },
+      "description": "Subject marks per learner and exam."
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Teaching staff, credentials, delegated permissions, HOI, class teachers, and subject teacher mappings."
+    }
+  }
+}

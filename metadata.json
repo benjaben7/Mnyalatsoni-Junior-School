@@ -1,0 +1,8 @@
+{
+  "name": "Mnyalatsoni Junior School Assessment Portal",
+  "description": "Online KJSEA assessment record portal, merit lists, learner progress analytics, and printable report cards for Mnyalatsoni Junior School (Grades 7, 8, and 9).",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
